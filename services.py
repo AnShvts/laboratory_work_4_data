@@ -20,9 +20,6 @@ def create_order(session, user_id, product_id):
 
         price = product.price
 
-        if product.stock <= 0:
-            raise OutOfStockError("Товара нет в наличии")
-
         result = session.execute(
             update(User)
             .where(User.id == user_id, User.balance >= price)
@@ -33,7 +30,16 @@ def create_order(session, user_id, product_id):
         if result.scalar_one_or_none() is None:
             raise InsufficientFundsError("Недостаточно средств")
 
-        product.stock -= 1
+        result = session.execute(
+            update(Product)
+            .where(Product.id == product_id, Product.stock > 0)
+            .values(stock=Product.stock - 1)
+            .returning(Product.id)
+        )
+
+        if result.scalar_one_or_none() is None:
+            raise OutOfStockError("Товара нет в наличии")
+
         session.add(Order(
             user_id=user_id,
             product_id=product_id,
